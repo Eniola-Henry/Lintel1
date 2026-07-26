@@ -1,0 +1,21 @@
+{
+  "name": "lintel",
+  "version": "1.0.0",
+  "description": "Lintel catches silent engineering design failures before a robotics team fabricates. It is built around an **Engineering Review Board**, not a set of independent AI agents — the distinction matters, and this document is deliberately precise about it.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "next": "^16.2.12",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  }
+}

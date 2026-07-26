@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lintel — AI Design Review Copilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0C0D; --surface:#17191A; --border:rgba(255,255,255,0.08);
+    --ink:#F2F1ED; --ink-soft:#93979A;
+    --accent:#D9922E; --accent-soft:rgba(217,146,46,0.14);
+    --high-fg:#FF6B5A; --high-bg:rgba(255,107,90,0.12);
+    --med-fg:#F2B84B;  --med-bg:rgba(242,184,75,0.12);
+    --pass-fg:#4ADE80; --pass-bg:rgba(74,222,128,0.12);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Manrope',sans-serif;line-height:1.55;padding:32px 20px 80px;}
+  .shell{max-width:1000px;margin:0 auto;}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px;}
+  .nav-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .status-live{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--pass-fg);}
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--pass-fg);animation:pulseDot 2.2s ease-out 3;}
+  @keyframes pulseDot{0%{box-shadow:0 0 0 0 rgba(74,222,128,.45);}70%{box-shadow:0 0 0 6px rgba(74,222,128,0);}100%{box-shadow:0 0 0 0 rgba(74,222,128,0);}}
+  .brand{display:flex;align-items:baseline;gap:12px;}
+  h1{font-family:'Archivo',sans-serif;font-weight:700;font-size:28px;margin:0;letter-spacing:-.01em;}
+  .tag{font-size:13px;color:var(--ink-soft);}
+  .fgc-chip{font-size:11.5px;font-family:'JetBrains Mono',monospace;background:var(--accent-soft);color:var(--accent);
+    padding:3px 9px;border-radius:20px;white-space:nowrap;}
+  .sub{color:var(--ink-soft);font-size:14.5px;margin:0 0 24px;max-width:66ch;}
+
+  .tabs{display:flex;gap:6px;margin-bottom:20px;border-bottom:1px solid var(--border);}
+  .tab{font-family:'Archivo',sans-serif;font-weight:600;font-size:13.5px;color:var(--ink-soft);
+    background:none;border:none;padding:10px 4px;cursor:pointer;position:relative;}
+  .tab.active{color:var(--ink);}
+  .tab.active:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);}
+
+  .grid{display:grid;grid-template-columns:1fr 1.25fr;gap:32px;}
+  @media (max-width:760px){.grid{grid-template-columns:1fr;} .compare-grid{grid-template-columns:1fr !important;}}
+  @media (max-width:480px){
+    .finding{flex-direction:column;}
+    .finding .pill{align-self:flex-start;}
+    .gauge-label{width:100px;font-size:10.5px;}
+    .fgc-chip{white-space:normal;}
+    .score-num{font-size:36px;}
+    .decision-banner{font-size:14px;}
+    .compare-arrow{padding:6px 0;transform:rotate(90deg);}
+  }
+
+  .panel-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:12px;letter-spacing:.02em;color:var(--ink-soft);margin-bottom:14px;}
+
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:12.5px;color:var(--ink-soft);margin-bottom:5px;}
+  .field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  input[type=number],input[type=text],select{
+    width:100%;font-family:'JetBrains Mono',monospace;font-size:13.5px;color:var(--ink);
+    background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 10px;
+  }
+  select{font-family:'Manrope',sans-serif;}
+  input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;}
+  .group-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin:18px 0 8px;}
+  .group-title:first-child{margin-top:0;}
+  .hint{font-size:11px;color:var(--ink-soft);margin-top:4px;}
+
+  button.run{font-family:'Archivo',sans-serif;font-weight:600;font-size:14px;color:#fff;background:var(--accent);
+    border:none;border-radius:7px;padding:11px 18px;cursor:pointer;margin-top:6px;width:100%;transition:opacity .15s ease-out;}
+  button.run:hover{opacity:.88;}
+
+  .score-block{margin-bottom:4px;}
+  .score-num{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:44px;letter-spacing:-.02em;transition:color .2s ease-out;}
+  .score-label{font-size:12.5px;color:var(--ink-soft);margin-bottom:8px;}
+  .gauge-breakdown-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:12px;color:var(--ink-soft);margin-bottom:10px;}
+
+  .gauge{margin-bottom:26px;}
+  .gauge-row{display:flex;align-items:center;gap:10px;margin-bottom:7px;}
+  .gauge-label{width:150px;font-size:11.5px;color:var(--ink-soft);flex-shrink:0;}
+  .gauge-label b{color:var(--ink);font-weight:600;}
+  .gauge-track{flex:1;height:8px;background:var(--border);border-radius:4px;position:relative;overflow:hidden;}
+  .gauge-track:before{content:"";position:absolute;left:0;top:0;bottom:0;width:100%;
+    background-image:repeating-linear-gradient(90deg,transparent,transparent 9px,rgba(0,0,0,.3) 9px,rgba(0,0,0,.3) 10px);}
+  .gauge-fill{height:100%;border-radius:4px;transition:width .3s ease-out,background .3s ease-out;}
+  .gauge-pct{width:34px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--ink-soft);}
+
+  .findings-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:12px;letter-spacing:.02em;color:var(--ink-soft);margin:6px 0 6px;}
+  @keyframes fadeInUp{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  .finding{border-top:1px solid var(--border);padding:14px 0;display:flex;justify-content:space-between;gap:14px;animation:fadeInUp .3s ease-out backwards;transition:transform .15s ease-out;}
+  .finding:hover{transform:translateX(2px);}
+  .finding:last-child{border-bottom:1px solid var(--border);}
+  .finding-main{flex:1;}
+  .finding-cat{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;}
+  .finding-subsystem{color:var(--ink-soft);text-transform:none;letter-spacing:0;}
+  .finding-title{font-family:'Archivo',sans-serif;font-weight:600;font-size:14.5px;margin-bottom:4px;}
+  .finding-evidence{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--ink-soft);margin-bottom:6px;}
+  .finding-why{font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;line-height:1.5;}
+  .finding-why-label,.finding-reco-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-right:5px;}
+  .finding-reco{font-size:13px;color:var(--ink);}
+  .pill{font-size:11px;font-family:'Archivo',sans-serif;font-weight:600;padding:3px 10px;border-radius:20px;white-space:nowrap;height:fit-content;}
+  .pill.high{color:var(--high-fg);background:var(--high-bg);}
+  .pill.med{color:var(--med-fg);background:var(--med-bg);}
+  .pill.pass{color:var(--pass-fg);background:var(--pass-bg);}
+
+  .finding-icon{display:inline-block;filter:grayscale(1);opacity:.55;transition:filter .25s ease-out, opacity .25s ease-out;}
+  .finding-icon.high{filter:none;opacity:1;text-shadow:0 0 8px rgba(255,107,90,.5);}
+  .finding-icon.med{filter:none;opacity:1;text-shadow:0 0 8px rgba(242,184,75,.4);}
+  .finding-icon.pass{filter:none;opacity:.85;}
+  .ai-board-sub{font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink-soft);font-size:11px;}
+  .ai-board{margin-top:10px;}
+  .ai-board-status{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;}
+  .ai-board-status.error{color:var(--high-fg);}
+  .ai-board-agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px;}
+  .ai-agent-card{border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:var(--surface);}
+  .ai-agent-name{font-family:'Archivo',sans-serif;font-weight:700;font-size:12.5px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;}
+  .ai-agent-status{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--pass-fg);}
+  .ai-agent-analysis{font-size:12px;color:var(--ink-soft);margin-bottom:6px;line-height:1.5;}
+  .ai-agent-reco{font-size:11.5px;padding:2px 0;}
+  .ai-board-summary{font-size:13.5px;margin-bottom:14px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;}
+  .ai-finding{border-top:1px solid var(--border);padding:12px 0;font-size:13px;}
+  .ai-finding:first-child{border-top:none;}
+  .ai-finding-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:4px;}
+  .ai-finding-title{font-weight:600;}
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--ink-soft);}
+  footer .cut{margin-top:8px;}
+
+  .compare-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:0;align-items:stretch;margin-bottom:28px;}
+  .compare-card{padding:20px 22px;}
+  .compare-card.before{border:1px solid var(--border);border-radius:10px 0 0 10px;background:var(--surface);}
+  .compare-card.after{border:1px solid var(--border);border-left:none;border-radius:0 10px 10px 0;background:var(--surface);}
+  .compare-arrow{display:flex;align-items:center;justify-content:center;padding:0 18px;font-family:'Archivo',sans-serif;font-weight:700;font-size:20px;color:var(--ink-soft);}
+  .compare-card-label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-bottom:8px;}
+  .compare-score{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:38px;letter-spacing:-.02em;margin-bottom:10px;}
+  .compare-mini-gauge{display:flex;flex-direction:column;gap:5px;}
+  .compare-mini-row{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-soft);}
+  .compare-mini-row .lbl{width:74px;flex-shrink:0;}
+  .compare-mini-track{flex:1;height:5px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .compare-mini-fill{height:100%;border-radius:3px;}
+
+  .diff-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:12px;letter-spacing:.02em;color:var(--ink-soft);margin-bottom:10px;}
+  .diff-row{display:flex;justify-content:space-between;border-top:1px solid var(--border);padding:9px 0;font-size:13.5px;}
+  .diff-row:last-child{border-bottom:1px solid var(--border);}
+  .diff-field{color:var(--ink-soft);}
+  .diff-values{font-family:'JetBrains Mono',monospace;font-size:12.5px;}
+  .diff-values .from{color:var(--high-fg);}
+  .diff-values .to{color:var(--pass-fg);}
+
+  .headline{margin:22px 0 26px;padding:16px 18px;background:var(--accent-soft);border-radius:10px;}
+  .headline p{margin:0;font-family:'Archivo',sans-serif;font-weight:600;font-size:15px;color:var(--accent);}
+
+  .heatmap-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;min-height:120px;}
+  .heatmap-cell{border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:6px;}
+  .heatmap-cell-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);font-weight:600;}
+  .heatmap-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .heatmap-chip{background:rgba(255,255,255,.06);color:var(--ink);border-radius:6px;padding:3px 7px;cursor:pointer;
+    font-family:'JetBrains Mono',monospace;font-size:10.5px;border:1px solid rgba(255,255,255,.12);}
+  .heatmap-xaxis{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-soft);margin-top:6px;}
+
+  .whatif-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+  .whatif-btn{font-family:'Manrope',sans-serif;font-size:12.5px;color:var(--ink);background:var(--surface);
+    border:1px solid var(--border);border-radius:20px;padding:7px 13px;cursor:pointer;}
+  .whatif-btn:hover{border-color:var(--accent);}
+  .whatif-btn.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);}
+  .whatif-out{font-size:13.5px;color:var(--ink-soft);}
+
+  .decision-banner{font-family:'Archivo',sans-serif;font-weight:700;font-size:15px;padding:11px 14px;border-radius:8px;margin-bottom:10px;}
+  .decision-banner.high{background:var(--high-bg);color:var(--high-fg);}
+  .decision-banner.med{background:var(--med-bg);color:var(--med-fg);}
+  .decision-banner.pass{background:var(--pass-bg);color:var(--pass-fg);}
+  .decision-reason{font-size:13px;color:var(--ink-soft);margin-bottom:10px;}
+  .decision-action{font-size:13.5px;margin-bottom:6px;}
+  .decision-fixfirst-label{font-family:'Archivo',sans-serif;font-weight:700;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-soft);margin:4px 0 8px;}
+  .severity-tag{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--ink-soft);margin-left:6px;}
+  .assumption-row{display:flex;gap:8px;font-size:13px;padding:5px 0;color:var(--ink-soft);align-items:flex-start;}
+  .assumption-row .mark{flex-shrink:0;}
+  .assumption-row.ok .mark{color:var(--pass-fg);}
+  .assumption-row.warn .mark{color:var(--med-fg);}
+  .report-card{border:1px solid var(--border);border-radius:10px;padding:20px 22px;background:var(--surface);}
+  .report-project{font-family:'Archivo',sans-serif;font-weight:700;font-size:17px;margin-bottom:2px;}
+  .report-meta{font-size:11.5px;color:var(--ink-soft);font-family:'JetBrains Mono',monospace;margin-bottom:16px;}
+  .report-row{margin-bottom:14px;}
+  .report-row-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-bottom:5px;}
+  .report-health{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:26px;}
+  .report-status{font-family:'Archivo',sans-serif;font-weight:700;font-size:14px;padding:5px 11px;border-radius:6px;display:inline-block;}
+  .report-list-item{font-size:13.5px;padding:3px 0;}
+  .report-print{margin-top:14px;font-family:'Manrope',sans-serif;font-size:12px;color:var(--accent);background:none;border:1px solid var(--accent);border-radius:6px;padding:6px 12px;cursor:pointer;}
+  .gate-panel{display:none;margin-top:12px;padding:16px 18px;border-radius:10px;}
+  .gate-panel.open{display:block;}
+  .gate-panel.no{background:var(--high-bg);}
+  .gate-panel.caution{background:var(--med-bg);}
+  .gate-panel.yes{background:var(--pass-bg);}
+  .gate-verdict{font-family:'Archivo',sans-serif;font-weight:700;font-size:16px;margin-bottom:10px;}
+  .gate-check-row{font-size:13.5px;padding:4px 0;}
+  .timeline{display:flex;flex-direction:column;}
+  .timeline-node{font-family:'Archivo',sans-serif;font-weight:700;font-size:13.5px;padding:9px 14px;border-radius:8px;background:var(--accent-soft);color:var(--accent);width:fit-content;}
+  .timeline-step{font-size:12.5px;color:var(--ink-soft);padding:6px 0 6px 20px;border-left:2px solid var(--border);margin-left:12px;}
+  .timeline-arrow{text-align:center;color:var(--ink-soft);font-size:13px;margin-left:12px;}
+  .landing{min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:40px 20px;position:relative;overflow:hidden;
+    background-image:
+      linear-gradient(rgba(217,146,46,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(217,146,46,0.05) 1px, transparent 1px);
+    background-size:44px 44px;
+    background-position:center;}
+  .landing:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center, transparent 0%, var(--bg) 78%);pointer-events:none;}
+  .landing-inner{max-width:480px;position:relative;z-index:1;}
+  .landing-title{font-family:'Archivo',sans-serif;font-weight:700;font-size:38px;line-height:1.15;margin:0 0 16px;letter-spacing:-.02em;color:var(--ink);}
+  .landing-badges{display:flex;justify-content:center;gap:10px;margin-bottom:18px;flex-wrap:wrap;}
+  .landing-badge{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-soft);border:1px solid var(--border);border-radius:20px;padding:5px 12px;display:flex;align-items:center;gap:6px;}
+  .landing-badge.live{color:var(--pass-fg);border-color:var(--pass-fg);}
+  .landing-sub{font-size:14.5px;color:var(--ink-soft);line-height:1.6;margin:0 0 26px;}
+  .landing-microcopy{font-size:12px;color:var(--ink-soft);margin-top:10px;}
+  .landing-builtfor{font-size:11.5px;color:var(--ink-soft);margin-top:22px;font-family:'JetBrains Mono',monospace;}
+  .team-roster{margin-bottom:20px;padding:12px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);}
+  .team-roster-label{font-family:'Archivo',sans-serif;font-weight:600;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:8px;}
+  .team-roster-row{font-size:13px;padding:3px 0;color:var(--ink);}
+  .eng-board{margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);}
+  .eng-board-row{font-family:'JetBrains Mono',monospace;font-size:12px;padding:3px 0;color:var(--ink-soft);}
+  .team-name-input{font-family:'Manrope',sans-serif;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 7px;width:130px;}
+  .loading-seq{padding:16px 0;}
+  .loading-step{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--ink-soft);padding:6px 0;transition:color .2s;}
+  .loading-mark{display:inline-block;width:16px;color:var(--ink-soft);}
+  .loading-mark.done{color:var(--pass-fg);}
+  .dash-strip{display:flex;gap:1px;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:20px;}
+  .dash-stat{flex:1;background:var(--surface);padding:14px 18px;}
+  .dash-stat-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-bottom:4px;}
+  .dash-stat-value{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:22px;}
+
+  .trace-toggle{font-size:11.5px;font-family:'JetBrains Mono',monospace;color:var(--accent);background:none;border:none;padding:0;cursor:pointer;margin-top:6px;text-decoration:underline;text-underline-offset:2px;}
+  .trace-steps{display:none;margin-top:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:7px;}
+  .trace-steps.open{display:block;}
+  .trace-step{display:flex;justify-content:space-between;gap:12px;font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:4px 0;border-top:1px dashed var(--border);}
+  .trace-step:first-child{border-top:none;}
+  .trace-step .t-label{color:var(--ink-soft);}
+  .trace-step .t-value{color:var(--ink);text-align:right;}
+
+  /* Glass panel treatment — applied to existing cards, no markup changes needed */
+  .dash-stat, .ai-agent-card, .heatmap-cell, .report-card, .gate-panel, .compare-card{
+    background:rgba(255,255,255,0.035) !important;
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,0.09) !important;
+    box-shadow:0 1px 0 rgba(255,255,255,0.04) inset, 0 10px 26px rgba(0,0,0,.30);
+    transition:box-shadow .2s ease-out, border-color .2s ease-out;
+  }
+  .dash-stat:hover, .ai-agent-card:hover, .heatmap-cell:hover{
+    border-color:rgba(217,146,46,0.35) !important;
+    box-shadow:0 1px 0 rgba(255,255,255,0.05) inset, 0 10px 30px rgba(0,0,0,.34), 0 0 0 1px rgba(217,146,46,0.12);
+  }
+
+  /* Tactile press feedback on every actionable control */
+  button.run, .whatif-btn, .tab, .heatmap-chip, .trace-toggle{transition:transform .1s ease-out, opacity .15s ease-out, border-color .15s ease-out;}
+  button.run:active, .whatif-btn:active, .heatmap-chip:active{transform:scale(.96);}
+
+  /* Scanning-line sweep shown while a review is running */
+  .loading-seq{position:relative;overflow:hidden;}
+  .loading-seq:before{
+    content:"";position:absolute;left:0;right:0;top:0;height:2px;
+    background:linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation:scanSweep 0.68s ease-in-out 1;
+    box-shadow:0 0 12px 1px var(--accent);
+  }
+  @keyframes scanSweep{
+    0%{top:0; opacity:0;}
+    10%{opacity:1;}
+    90%{opacity:1;}
+    100%{top:100%; opacity:0;}
+  }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #report, #report *{ visibility:visible; }
+    #report{ position:absolute; left:0; top:0; width:100%; margin:0; padding:0; }
+    body{ background:#fff !important; padding:0; }
+    .report-print{ display:none !important; }
+    .report-card{
+      background:#fff !important; color:#111 !important;
+      border:1px solid #ccc !important; box-shadow:none !important;
+      backdrop-filter:none !important; border-radius:0; padding:24px 0;
+    }
+    .report-card, .report-card *{ color:#111 !important; }
+    .report-project{ font-size:20px; }
+    .report-meta{ color:#555 !important; }
+    .report-row-label{ color:#555 !important; }
+    .report-status.pill{
+      -webkit-print-color-adjust:exact; print-color-adjust:exact;
+      border:1px solid currentColor;
+    }
+    .report-status.pill.high{ background:#fde4e0 !important; color:#8a2e22 !important; }
+    .report-status.pill.med{ background:#faedc9 !important; color:#8a5a0c !important; }
+    .report-status.pill.pass{ background:#dcf3e2 !important; color:#2e6a3d !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="landing" class="landing">
+  <div class="landing-inner">
+    <div class="landing-badges">
+      <span class="landing-badge">FIRST Global Challenge</span>
+      <span class="landing-badge live"><span class="status-dot"></span>Live review</span>
+    </div>
+    <h1 class="landing-title">Ship a robot you can actually trust.</h1>
+    <p class="landing-sub">Lintel reviews your design the way an experienced mentor would — catching the risks before they cost you a match, explaining exactly why in plain language, and telling you what to fix first. No engineering degree required. Just your numbers.</p>
+    <button class="run" style="width:auto;padding:12px 28px;" onclick="startApp()">Start your review</button>
+    <div class="landing-microcopy">Free · under a minute · nothing to install</div>
+    <div class="landing-builtfor">Built by a robotics team, for robotics teams — FIRST Global Challenge · FTC · FRC</div>
+  </div>
+</div>
+
+<div class="shell" id="shell" style="display:none;">
+
+  <header>
+    <div class="brand"><h1>Lintel</h1><span class="tag">AI Engineering Intelligence</span></div>
+    <div class="nav-right">
+      <span class="fgc-chip" id="profileChip">FIRST Global Challenge · 18×18in class</span>
+      <span class="status-live"><span class="status-dot"></span>Live audit</span>
+    </div>
+  </header>
+  <p class="sub">Student robotics teams spend thousands of dollars and hundreds of hours fabricating designs without access to experienced engineering review. Lintel catches the silent failures before the cut list — the checks are computed from your numbers against your own ruleset, not guessed by a model.</p>
+  <button class="trace-toggle" onclick="toggleHowItWorks()" id="howBtn" style="margin-bottom:18px;">How it works</button>
+  <div class="trace-steps" id="howItWorks" style="margin-bottom:18px;">
+    <div class="trace-step" style="border-top:none;"><span class="t-label" style="max-width:100%;">Every check (electrical, mechanical, budget, compliance) is a rule that scores your inputs against limits you set — no model involved, no guessing.</span></div>
+    <div class="trace-step"><span class="t-label" style="max-width:100%;">Click "Show evidence trace" on any finding to see the exact math behind it, step by step.</span></div>
+    <div class="trace-step"><span class="t-label" style="max-width:100%;">The one AI part is the reasoning paragraph — a single live call to Claude, working from the same computed findings, never inventing its own numbers.</span></div>
+  </div>
+
+  <div class="team-roster">
+    <div class="team-roster-label">Review team</div>
+    <div class="team-roster-row"><input type="text" id="teamLeadName" class="team-name-input" value="Your name" onfocus="if(this.value==='Your name')this.value='';"> — CAD / Team Lead</div>
+    <div class="eng-board" id="engBoard">
+      <div class="eng-board-row"><span class="loading-mark">◌</span> Mechanical Review</div>
+      <div class="eng-board-row"><span class="loading-mark">◌</span> Electrical Review</div>
+      <div class="eng-board-row"><span class="loading-mark">◌</span> Budget Review</div>
+      <div class="eng-board-row"><span class="loading-mark">◌</span> Compliance Review</div>
+    </div>
+  </div>
+
+  <div class="dash-strip" id="dashStrip"></div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-draft" onclick="showTab('draft')">Draft build</button>
+    <button class="tab" id="tab-revised" onclick="showTab('revised')">Revised build</button>
+    <button class="tab" id="tab-compare" onclick="showTab('compare')">Compare</button>
+  </div>
+
+  <div id="reviewView">
+    <div class="grid">
+
+      <div class="col-input">
+        <div class="panel-label">Project inputs</div>
+
+        <div class="field">
+          <label>Project type</label>
+          <select id="projectType" onchange="applyProfile(this.value)">
+            <option value="fgc">FIRST Global Challenge (FGC)</option>
+            <option value="ftc">FIRST Tech Challenge (FTC)</option>
+            <option value="frc">FIRST Robotics Competition (FRC)</option>
+            <option value="custom">Custom Engineering Project</option>
+          </select>
+          <div class="hint">Sets the engineering target and class limit below — edit either if your season's ruleset differs.</div>
+        </div>
+
+        <div class="field">
+          <label>Demo scenarios — click to load, no typing needed</label>
+          <div class="whatif-buttons" id="demoButtons"></div>
+        </div>
+
+        <div class="field">
+          <label>Project name</label>
+          <input type="text" id="projectName" value="Team Robot — FGC 2026">
+        </div>
+
+        <div class="field">
+          <label>Goal</label>
+          <input type="text" id="goal" value="Carry a 10kg payload and complete scoring cycles quickly">
+        </div>
+
+        <div class="group-title">Electrical</div>
+        <div class="field-row">
+          <div class="field"><label>Motors</label><input type="number" id="motors" value="4"></div>
+          <div class="field"><label>Draw per motor (A)</label><input type="number" id="currentPerMotor" value="18"></div>
+        </div>
+        <div class="field"><label>Battery continuous rating (A)</label><input type="number" id="batteryRating" value="40"></div>
+
+        <div class="group-title">Mechanical</div>
+        <div class="field-row">
+          <div class="field"><label>Chassis weight (kg)</label><input type="number" id="chassisWeight" value="7"></div>
+          <div class="field"><label>Payload + mechanism (kg)</label><input type="number" id="payload" value="13"></div>
+        </div>
+        <div class="field"><label>Engineering target (kg)</label><input type="number" id="weightLimit" value="18"></div>
+
+        <div class="group-title">Competition compliance</div>
+        <div class="field"><label>Hard class limit (kg)</label><input type="number" id="classLimit" value="20"></div>
+
+        <div class="group-title">Budget</div>
+        <div class="field-row">
+          <div class="field"><label>Estimated cost ($)</label><input type="number" id="cost" value="680"></div>
+          <div class="field"><label>Budget limit ($)</label><input type="number" id="budgetLimit" value="600"></div>
+        </div>
+
+        <button class="run" onclick="runReview()">Run review</button>
+      </div>
+
+      <div class="col-results">
+        <div class="panel-label">Review</div>
+
+        <div class="score-block">
+          <div class="score-label">Engineering readiness score</div>
+          <div style="display:flex;align-items:baseline;gap:2px;">
+            <div class="score-num" id="scoreNum">—</div><span style="font-size:16px;color:var(--ink-soft);font-weight:600;">/100</span>
+          </div>
+        </div>
+
+        <div class="gauge-breakdown-label">Engineering health breakdown</div>
+        <div class="gauge" id="gauge"></div>
+
+        <div class="findings-label">Project requirements</div>
+        <div id="requirements"></div>
+
+        <div class="findings-label" style="margin-top:22px;">Engineering Review Board — one review pass, four engineering perspectives</div>
+        <div id="findings"></div>
+
+        <div class="findings-label" style="margin-top:22px;">AI engineering review board <span class="ai-board-sub">— Gemini, layered on the deterministic checks above, never replacing them</span></div>
+        <div class="ai-board" id="aiBoard">
+          <div id="aiBoardStatus" class="ai-board-status"></div>
+          <div id="aiBoardAgents" class="ai-board-agents"></div>
+          <div id="aiBoardSummary" class="ai-board-summary"></div>
+          <div id="aiBoardFindings" class="ai-board-findings"></div>
+        </div>
+
+        <div class="findings-label" style="margin-top:22px;">Risk heatmap — impact vs. how far over limit</div>
+        <div id="heatmap"></div>
+
+        <div class="findings-label" style="margin-top:22px;">What if...?</div>
+        <div class="whatif-buttons">
+          <button class="whatif-btn" onclick="whatIf('battery')">Battery voltage drops</button>
+          <button class="whatif-btn" onclick="whatIf('overheat')">Motor overheats</button>
+          <button class="whatif-btn" onclick="whatIf('payload')">Payload increases</button>
+        </div>
+        <p class="whatif-out" id="whatIfOut">Pick a scenario to see the qualitative consequences — no fabricated numbers, just reasoning from the findings above.</p>
+
+        <div class="findings-label" style="margin-top:22px;">Fabrication gate</div>
+        <button class="run" style="width:auto;padding:9px 16px;" onclick="requestFabricationApproval()">Request fabrication approval</button>
+        <div id="gate" class="gate-panel"></div>
+
+        <div class="findings-label" style="margin-top:22px;">Before-fabrication decision</div>
+        <div id="decision"></div>
+
+        <div class="findings-label" style="margin-top:22px;">Analysis assumptions</div>
+        <div id="assumptions"></div>
+
+        <div class="findings-label" style="margin-top:22px;">Engineering review report</div>
+        <div id="report"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="compareView" style="display:none;">
+    <div class="headline"><p id="compareHeadline"></p></div>
+    <div class="compare-grid">
+      <div class="compare-card before">
+        <div class="compare-card-label">Draft build</div>
+        <div class="compare-score" id="cmpScoreA"></div>
+        <div class="compare-mini-gauge" id="cmpGaugeA"></div>
+      </div>
+      <div class="compare-arrow">→</div>
+      <div class="compare-card after">
+        <div class="compare-card-label">Revised build</div>
+        <div class="compare-score" id="cmpScoreB"></div>
+        <div class="compare-mini-gauge" id="cmpGaugeB"></div>
+      </div>
+    </div>
+    <div class="diff-label">What changed</div>
+    <div id="diffList"></div>
+    <div class="diff-label" style="margin-top:26px;">Design evolution</div>
+    <div id="timeline" class="timeline"></div>
+  </div>
+
+
+</div>
+
+<script>
+// ============================================================
+// DATA — competition profiles, scenario presets, field metadata.
+// Nothing here executes logic; it's the raw data the rest of the
+// file reads from. Add a new profile or demo scenario by adding
+// an object here, not by touching any function below.
+// ============================================================
+const profiles = {
+  fgc:    {weightLimit:18, classLimit:20,  budgetLimit:600,  chip:'FIRST Global Challenge · 18×18in class'},
+  ftc:    {weightLimit:18, classLimit:19,  budgetLimit:600,  chip:'FIRST Tech Challenge · 18×18×18in class, $600 parts limit'},
+  frc:    {weightLimit:56, classLimit:63,  budgetLimit:5000, chip:'FIRST Robotics Competition · 125lb class, $5000 parts limit'},
+  custom: {weightLimit:20, classLimit:9999,budgetLimit:600,  chip:'Custom project · no fixed class limit — edit freely'}
+};
+
+const scenarios = {
+  draft:    {projectType:'fgc', motors:4, currentPerMotor:18, batteryRating:40, chassisWeight:7, payload:13, weightLimit:18, classLimit:20, cost:680, budgetLimit:600},
+  revised:  {projectType:'fgc', motors:4, currentPerMotor:18, batteryRating:90, chassisWeight:5, payload:12, weightLimit:18, classLimit:20, cost:585, budgetLimit:600}
+};
+
+// Demo Scenario Library — canned input sets so a judge can click instead of typing.
+// Each one is picked to trip exactly the failure it's named for; nothing here
+// is randomized or fabricated, it's just a preset of the same fields you'd type by hand.
+const demoScenarios = {
+  badFgc:       {label:'🔥 Bad FGC design',            projectType:'fgc', motors:4, currentPerMotor:20, batteryRating:35, chassisWeight:9,  payload:14, weightLimit:18, classLimit:20, cost:750, budgetLimit:600},
+  overloadedElec:{label:'⚡ Overloaded electrical',     projectType:'fgc', motors:6, currentPerMotor:16, batteryRating:40, chassisWeight:6,  payload:10, weightLimit:18, classLimit:20, cost:590, budgetLimit:600},
+  weakDrivetrain:{label:'⚙️ Weak drivetrain margin',    projectType:'fgc', motors:2, currentPerMotor:18, batteryRating:60, chassisWeight:8,  payload:15, weightLimit:18, classLimit:20, cost:560, budgetLimit:600},
+  overBudget:   {label:'💰 Overbudget prototype',       projectType:'fgc', motors:4, currentPerMotor:14, batteryRating:60, chassisWeight:6,  payload:11, weightLimit:18, classLimit:20, cost:940, budgetLimit:600},
+  clean:        {label:'✅ Clean, ready design',        projectType:'fgc', motors:4, currentPerMotor:15, batteryRating:80, chassisWeight:5,  payload:10, weightLimit:18, classLimit:20, cost:540, budgetLimit:600}
+};
+
+const fieldMeta = {
+  motors:{label:'Motors', unit:''},
+  currentPerMotor:{label:'Draw per motor', unit:'A'},
+  batteryRating:{label:'Battery rating', unit:'A'},
+  chassisWeight:{label:'Chassis weight', unit:'kg'},
+  payload:{label:'Payload / mechanism', unit:'kg'},
+  weightLimit:{label:'Engineering target', unit:'kg'},
+  classLimit:{label:'Hard class limit', unit:'kg'},
+  cost:{label:'Estimated cost', unit:'$', prefix:true},
+  budgetLimit:{label:'Budget limit', unit:'$', prefix:true}
+};
+
+// ============================================================
+// UTILITIES — small, self-contained helpers used across the
+// scoring and rendering code below. No app state lives here.
+// ============================================================
+function animateCountUp(el, target){
+  const start = 0, duration = 550, startTime = performance.now();
+  function tick(now){
+    const p = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(start + (target - start) * eased);
+    if(p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function iconFor(category){
+  return {Electrical:'⚡', Mechanical:'⚙', Budget:'💰', Compliance:'◉', Overall:'✓'}[category] || '•';
+}
+
+function checkScore(ratio){
+  if(ratio <= 1) return 100;
+  return Math.max(0, Math.round(100 - (ratio - 1) * 80));
+}
+function pillFor(score){
+  if(score >= 90) return {cls:'pass', text:'PASS'};
+  if(score >= 60) return {cls:'med', text:'MEDIUM'};
+  return {cls:'high', text:'HIGH'};
+}
+function colorFor(score){ return score>=90 ? 'var(--pass-fg)' : score>=60 ? 'var(--med-fg)' : 'var(--high-fg)'; }
+
+// ============================================================
+// SCORING / ANALYSIS — the rule engine and composite scoring.
+// Rules are data: each one knows its own category, weight, and
+// how to score + explain itself. Add a new engineering check by
+// adding a rule object here, not by writing new control flow.
+// ============================================================
+// Rules are data: each rule knows its own category, weight, how to score itself,
+// and how to explain itself. Adding a check = adding an object here, not new logic.
+const rules = [
+  {
+    id:'electrical', category:'Electrical', agent:'Electrical Review', code:'ELEC-01', weight:0.35,
+    requirement:'Power draw stays within battery rating',
+    score: v => checkScore((v.motors*v.currentPerMotor) / v.batteryRating),
+    evidence: v => `${v.motors} motors × ${v.currentPerMotor}A = ${v.motors*v.currentPerMotor}A draw vs ${v.batteryRating}A battery rating`,
+    title:'Power system deficit',
+    reco: (v, score) => score < 60
+      ? 'Upgrade to a battery rated above the combined draw, or reduce motor count/current.'
+      : 'Margin is thin — confirm this holds under peak load, not just steady state.',
+    tradeoff: (v) => `Electrical risk: ${v.motors*v.currentPerMotor}A draw against a ${v.batteryRating}A battery only holds if it never sees peak load — confirm under real match conditions, not steady state.`,
+    trace: v => { const total=v.motors*v.currentPerMotor; return [
+      {label:'Components', value:`${v.motors} motors × ${v.currentPerMotor}A each`},
+      {label:'Total demand', value:`${total}A`},
+      {label:'Battery rating', value:`${v.batteryRating}A`},
+      {label:'Comparison', value:`${total}A ${total>v.batteryRating?'>':'≤'} ${v.batteryRating}A`}
+    ];}
+  },
+  {
+    id:'mechanical', category:'Mechanical', agent:'Mechanical Review', code:'MECH-01', weight:0.40,
+    requirement:'Chassis + payload stays within engineering weight target',
+    score: v => checkScore((v.chassisWeight+v.payload) / v.weightLimit),
+    evidence: v => `${v.chassisWeight}kg chassis + ${v.payload}kg payload/mechanism = ${v.chassisWeight+v.payload}kg vs ${v.weightLimit}kg engineering target`,
+    title:'Weight over engineering target',
+    reco: () => 'Lighten the chassis material or trim the intake mechanism before fabrication.',
+    tradeoff: (v) => `Mechanical risk: ${v.chassisWeight+v.payload}kg against a ${v.weightLimit}kg target costs acceleration and drivetrain strain more than it buys capacity.`,
+    trace: v => { const total=v.chassisWeight+v.payload; return [
+      {label:'Chassis weight', value:`${v.chassisWeight}kg`},
+      {label:'Payload / mechanism', value:`${v.payload}kg`},
+      {label:'Total mass', value:`${total}kg`},
+      {label:'Comparison', value:`${total}kg ${total>v.weightLimit?'>':'≤'} ${v.weightLimit}kg target`}
+    ];}
+  },
+  {
+    id:'budget', category:'Budget', agent:'Budget Review', code:'BUDG-01', weight:0.15,
+    requirement:'Estimated cost stays within budget',
+    score: v => checkScore(v.cost / v.budgetLimit),
+    evidence: v => `Estimated $${v.cost} vs $${v.budgetLimit} budget`,
+    title:'Over budget',
+    reco: () => 'Re-quote the highest-cost component or substitute a lower-cost equivalent.',
+    tradeoff: (v) => `Budget risk: $${v.cost} against a $${v.budgetLimit} limit is cheaper to fix on the quote than after the order ships.`,
+    trace: v => [
+      {label:'Estimated cost', value:`$${v.cost}`},
+      {label:'Budget limit', value:`$${v.budgetLimit}`},
+      {label:'Comparison', value:`$${v.cost} ${v.cost>v.budgetLimit?'>':'≤'} $${v.budgetLimit}`}
+    ]
+  },
+  {
+    id:'compliance', category:'Compliance', agent:'Compliance Review', code:'COMP-01', weight:0.10,
+    requirement:'Robot stays within the competition class weight limit',
+    score: v => (v.chassisWeight+v.payload) <= v.classLimit ? 100 : 0,
+    evidence: v => `${v.chassisWeight+v.payload}kg vs ${v.classLimit}kg hard class limit`,
+    title:'Exceeds competition class limit — disqualification risk',
+    reco: () => "This isn't a margin issue — it's a rule violation. Fix before anything else.",
+    tradeoff: (v) => `This is a hard rule violation, not a design tradeoff — resolve it before anything else.`,
+    trace: v => { const total=v.chassisWeight+v.payload; return [
+      {label:'Total mass', value:`${total}kg`},
+      {label:'Hard class limit', value:`${v.classLimit}kg`},
+      {label:'Comparison', value:`${total}kg ${total>v.classLimit?'>':'≤'} ${v.classLimit}kg — ${total>v.classLimit?'DISQUALIFYING':'legal'}`}
+    ];}
+  }
+];
+
+function computeReview(v){
+  const results = rules.map(r => {
+    const score = r.score(v);
+    return {rule:r, score, pill:pillFor(score), category:r.category, agent:r.agent, code:r.code, title:r.title, evidence:r.evidence(v), reco:r.reco(v, score), trace: r.trace ? r.trace(v) : null, requirement:r.requirement, tradeoff:r.tradeoff(v)};
+  });
+  const composite = Math.round(results.reduce((sum,r) => sum + r.rule.weight*r.score, 0));
+  const findings = results.filter(r => r.score < 90);
+  if(findings.length === 0){
+    findings.push({title:'All checks within range', category:'Overall', agent:'Engineering Review Board', code:'ALL-OK', pill:{cls:'pass',text:'PASS'}, evidence:'Electrical, mechanical, budget, and compliance all sit inside their limits.', reco:'Ready to move toward fabrication.'});
+  }
+  const gaugeData = results.map(r => ({label:r.category, pct: Math.round(r.rule.weight*100), score:r.score}));
+  return {composite, gaugeData, findings, results, v};
+}
+
+// ============================================================
+// RENDERING — turns a computed result (from computeReview) into
+// DOM. Every function here reads data and writes innerHTML; none
+// of them compute scores or decide pass/fail themselves.
+// ============================================================
+function renderReview(result){
+  window.lastReviewResult = result;
+  const gateEl = document.getElementById('gate');
+  if(gateEl){ gateEl.classList.remove('open'); gateEl.innerHTML=''; }
+  const scoreEl = document.getElementById('scoreNum');
+  animateCountUp(scoreEl, result.composite);
+  scoreEl.style.color = colorFor(result.composite);
+
+  document.getElementById('gauge').innerHTML = result.gaugeData.map(g => `
+    <div class="gauge-row">
+      <div class="gauge-label"><b>${g.label}</b> · ${g.pct}% of score</div>
+      <div class="gauge-track"><div class="gauge-fill" style="width:${g.score}%;background:${colorFor(g.score)};"></div></div>
+      <div class="gauge-pct">${g.score}%</div>
+    </div>`).join('');
+
+  document.getElementById('findings').innerHTML = result.findings.map((f,i) => `
+    <div class="finding" id="finding-${f.code}" style="animation-delay:${i*60}ms;">
+      <div class="finding-main">
+        <div class="finding-cat"><span class="finding-icon ${f.pill.cls}">${iconFor(f.category)}</span> ${f.agent} · ${f.code} <span class="finding-subsystem">— ${f.category}</span></div>
+        <div class="finding-title">${f.title}</div>
+        <div class="finding-evidence">${f.evidence}</div>
+        ${f.tradeoff ? `<div class="finding-why"><span class="finding-why-label">Why it matters</span> ${f.tradeoff}</div>` : ''}
+        <div class="finding-reco"><span class="finding-reco-label">Recommended action</span> ${f.reco}</div>
+        ${f.trace ? `
+        <button class="trace-toggle" onclick="toggleTrace('${f.code}')" id="trace-btn-${f.code}">Show evidence trace</button>
+        <div class="trace-steps" id="trace-${f.code}">
+          ${f.trace.map(s => `<div class="trace-step"><span class="t-label">${s.label}</span><span class="t-value">${s.value}</span></div>`).join('')}
+        </div>` : ''}
+      </div>
+      <span class="pill ${f.pill.cls}">${f.pill.text}</span>
+    </div>`).join('');
+
+  fetchAiBoard(result);
+  document.getElementById('whatIfOut').textContent = 'Pick a scenario to see the qualitative consequences — no fabricated numbers, just reasoning from the findings above.';
+  renderHeatmap(result);
+  renderDecision(result);
+  renderAssumptions(result);
+  renderRequirements(result);
+  renderReport(result);
+  renderDashStrip(result);
+}
+
+function renderHeatmap(result){
+  const active = result.results.filter(r => r.score < 90);
+  const cells = {hh:[], hl:[], lh:[], ll:[]}; // impact(h/l) + probability(h/l)
+  active.forEach(r => {
+    const impactHigh = (r.category === 'Compliance' || r.category === 'Electrical');
+    const probHigh = r.score < 60;
+    cells[(impactHigh?'h':'l') + (probHigh?'h':'l')].push(r);
+  });
+  const chip = r => `<span class="heatmap-chip" onclick="document.getElementById('finding-${r.code}').scrollIntoView({behavior:'smooth',block:'center'})">${r.code}</span>`;
+  const chips = arr => arr.length ? `<div class="heatmap-chips">${arr.map(chip).join('')}</div>` : '<div class="heatmap-chips" style="opacity:.4;">none</div>';
+  document.getElementById('heatmap').innerHTML = `
+    <div class="heatmap-grid">
+      <div class="heatmap-cell" style="background:var(--med-bg);"><div class="heatmap-cell-label">Watch</div>${chips(cells.hl)}</div>
+      <div class="heatmap-cell" style="background:var(--high-bg);"><div class="heatmap-cell-label">Critical</div>${chips(cells.hh)}</div>
+      <div class="heatmap-cell" style="background:var(--pass-bg);"><div class="heatmap-cell-label">Low risk</div>${chips(cells.ll)}</div>
+      <div class="heatmap-cell" style="background:var(--med-bg);"><div class="heatmap-cell-label">Manage</div>${chips(cells.lh)}</div>
+    </div>
+    <div class="heatmap-xaxis"><span>← Lower probability of failure</span><span>Higher probability →</span></div>
+  `;
+}
+
+function whatIf(type){
+  const result = computeReview(readInputs());
+  const riskyCats = result.results.filter(r => r.score < 90).map(r => r.category);
+  let base = '', amplify = '';
+  if(type === 'battery'){
+    base = 'Reduced torque under load, slower scoring cycles, and a real chance of controller shutdown during sustained draw.';
+    if(riskyCats.includes('Electrical')) amplify = " This compounds the electrical finding above — the two would likely show up together, not separately.";
+  } else if(type === 'overheat'){
+    base = 'Thermal protection cuts motor output, performance gets inconsistent late in a match, and continued full-load driving risks a shutdown.';
+    if(riskyCats.includes('Electrical')) amplify = " Same root cause as the electrical finding above — this isn't a separate risk, it's that one showing up differently.";
+  } else if(type === 'payload'){
+    base = 'Acceleration drops, drivetrain strain increases, and the design moves closer to — or over — the competition class limit.';
+    if(riskyCats.includes('Mechanical') || riskyCats.includes('Compliance')) amplify = ' Given the current weight margin, this pushes toward the compliance limit, not just a performance tradeoff.';
+  }
+  document.getElementById('whatIfOut').textContent = base + amplify;
+}
+
+function severityFor(score){
+  if(score < 40) return 'Severe';
+  if(score < 60) return 'High';
+  if(score < 90) return 'Medium';
+  return 'Low';
+}
+
+function renderDecision(result){
+  const compliance = result.results.find(r => r.category === 'Compliance');
+  const critical = result.results.filter(r => r.score < 60);
+  let decision;
+  if(compliance.score < 100 || result.composite < 60) decision = {label:'Do not fabricate yet', cls:'high'};
+  else if(result.composite < 85) decision = {label:'Fabricate with caution', cls:'med'};
+  else decision = {label:'Clear to fabricate', cls:'pass'};
+
+  const openActions = result.results.filter(r => r.score < 90).sort((a,b) => a.score - b.score);
+  const actionsHtml = openActions.length
+    ? `<div class="decision-fixfirst-label">Fix first</div>` + openActions.map((r,i) => `<div class="decision-action"><b>${i+1}. ${r.category}</b> — ${r.reco} <span class="severity-tag">Impact: ${severityFor(r.score)}</span></div>`).join('')
+    : '<div class="decision-action">No open actions — ready to move forward.</div>';
+
+  document.getElementById('decision').innerHTML = `
+    <div class="decision-banner ${decision.cls}">${decision.label}</div>
+    ${critical.length > 0 ? `<div class="decision-reason">${critical.length} critical risk(s): ${critical.map(r=>r.title).join('; ')}</div>` : ''}
+    <div class="decision-actions">${actionsHtml}</div>
+  `;
+}
+
+function renderRequirements(result){
+  document.getElementById('requirements').innerHTML = result.results.map(r => {
+    const met = r.score >= 90;
+    return `<div class="assumption-row ${met?'ok':'warn'}" style="cursor:${met?'default':'pointer'};" ${met?'':`onclick="document.getElementById('finding-${r.code}')?.scrollIntoView({behavior:'smooth',block:'center'})"`}>
+      <span class="mark">${met?'☑':'❌'}</span>
+      <span>${r.requirement}${met?'':` — <b>failed</b>: ${r.evidence}`}</span>
+    </div>`;
+  }).join('');
+}
+
+function requestFabricationApproval(){
+  const result = window.lastReviewResult;
+  if(!result) return;
+  const compliance = result.results.find(r => r.category === 'Compliance');
+  const blocking = result.results.filter(r => r.score < 60);
+  const cautionItems = result.results.filter(r => r.score >= 60 && r.score < 90);
+
+  let verdict, cls;
+  if(compliance.score < 100 || blocking.length > 0){ verdict = '❌ NO'; cls = 'no'; }
+  else if(cautionItems.length > 0){ verdict = '⚠ CONDITIONAL'; cls = 'caution'; }
+  else { verdict = '✓ YES'; cls = 'yes'; }
+
+  const blockingHtml = blocking.length
+    ? `<div class="gate-check-row"><b>Blocking issues:</b></div>` + blocking.map(r => `<div class="gate-check-row">☐ ${r.title}</div>`).join('')
+    : `<div class="gate-check-row">No blocking issues.</div>`;
+
+  const requiredHtml = (blocking.length || cautionItems.length)
+    ? `<div class="gate-check-row" style="margin-top:8px;"><b>Required before approval:</b></div>` +
+      [...blocking, ...cautionItems].map(r => `<div class="gate-check-row">☐ ${r.reco}</div>`).join('')
+    : '';
+
+  const gateEl = document.getElementById('gate');
+  gateEl.className = `gate-panel open ${cls}`;
+  gateEl.innerHTML = `
+    <div class="gate-verdict">Can this design move to manufacturing? ${verdict}</div>
+    ${blockingHtml}
+    ${requiredHtml}
+  `;
+}
+
+function renderReport(result){
+  const compliance = result.results.find(r => r.category === 'Compliance');
+  let status;
+  if(compliance.score < 100 || result.composite < 60) status = {label:'⚠ Fabrication Not Recommended', cls:'high'};
+  else if(result.composite < 85) status = {label:'⚠ Fabricate With Caution', cls:'med'};
+  else status = {label:'✓ Clear To Fabricate', cls:'pass'};
+
+  const critical = result.results.filter(r => r.score < 60).sort((a,b) => a.score - b.score);
+  const openActions = result.results.filter(r => r.score < 90).sort((a,b) => a.score - b.score);
+  const categories = [...new Set(result.results.map(r => r.category))];
+  const projectName = (document.getElementById('projectName').value || 'Untitled project').trim();
+  const generated = new Date().toLocaleDateString(undefined, {year:'numeric', month:'long', day:'numeric'});
+
+  document.getElementById('report').innerHTML = `
+    <div class="report-card">
+      <div class="report-project">${projectName}</div>
+      <div class="report-meta">Lintel Engineering Review Report · Generated ${generated}</div>
+
+      <div class="report-row">
+        <div class="report-row-label">Overall health</div>
+        <div class="report-health" style="color:${colorFor(result.composite)};">${result.composite}/100</div>
+      </div>
+
+      <div class="report-row">
+        <div class="report-row-label">Status</div>
+        <div class="report-status pill ${status.cls==='high'?'high':status.cls==='med'?'med':'pass'}" style="font-size:14px;">${status.label}</div>
+      </div>
+
+      <div class="report-row">
+        <div class="report-row-label">Critical issues${critical.length===0 ? ' — none' : ''}</div>
+        ${critical.map(r => `<div class="report-list-item">• ${r.title}</div>`).join('') || ''}
+      </div>
+
+      <div class="report-row">
+        <div class="report-row-label">Required actions${openActions.length===0 ? ' — none, ready to move forward' : ''}</div>
+        ${openActions.map(r => `<div class="report-list-item">✓ ${r.reco}</div>`).join('')}
+      </div>
+
+      <div class="report-row">
+        <div class="report-row-label">Reviewed systems</div>
+        ${categories.map(c => `<div class="report-list-item">✓ ${c}</div>`).join('')}
+      </div>
+
+      <button class="report-print" onclick="printReport()">Print / save as PDF</button>
+    </div>
+  `;
+}
+
+// Printing directly with window.print() was unreliable: the button lives
+// inside the same page as the dark theme and the tab system, so if the
+// Compare tab was active (display:none on this panel) there was nothing
+// for the browser to print. This opens the report alone, in a clean
+// light-mode window, so printing works no matter what tab is showing.
+function printReport(){
+  const reportEl = document.getElementById('report');
+  if(!reportEl || !reportEl.innerHTML.trim()){
+    alert('Run a review first, then try printing.');
+    return;
+  }
+  const w = window.open('', '_blank', 'width=820,height=920');
+  if(!w){
+    alert("Your browser blocked the print popup — allow popups for this page and click Print again.");
+    return;
+  }
+  w.document.write(`<!DOCTYPE html><html><head><title>Lintel Engineering Review Report</title>
+    <meta charset="UTF-8">
+    <style>
+      :root{ --high-fg:#c23c2c; --med-fg:#966011; --pass-fg:#276b38; }
+      body{font-family:-apple-system,Arial,Helvetica,sans-serif;color:#111;background:#fff;padding:36px;max-width:640px;margin:0 auto;}
+      .report-project{font-size:21px;font-weight:700;margin-bottom:3px;}
+      .report-meta{font-size:12px;color:#555;margin-bottom:22px;}
+      .report-row{margin-bottom:16px;}
+      .report-row-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;margin-bottom:5px;}
+      .report-health{font-weight:700;font-size:26px;}
+      .pill{font-family:inherit;font-weight:600;font-size:13px;padding:4px 11px;border-radius:20px;display:inline-block;border:1px solid currentColor;}
+      .pill.high{background:#fde4e0;color:#8a2e22;}
+      .pill.med{background:#faedc9;color:#8a5a0c;}
+      .pill.pass{background:#dcf3e2;color:#2e6a3d;}
+      .report-list-item{font-size:13.5px;padding:3px 0;}
+      .report-print{display:none;}
+      @media print{ body{padding:0;} }
+    </style></head><body>${reportEl.innerHTML}</body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
+}
+
+function renderDashStrip(result){
+  const compliance = result.results.find(r => r.category === 'Compliance');
+  const critical = result.results.filter(r => r.score < 60);
+  const openActions = result.results.filter(r => r.score < 90);
+
+  let risk, riskColor;
+  if(critical.length > 0){ risk = 'HIGH'; riskColor = 'var(--high-fg)'; }
+  else if(openActions.length > 0){ risk = 'MEDIUM'; riskColor = 'var(--med-fg)'; }
+  else { risk = 'LOW'; riskColor = 'var(--pass-fg)'; }
+
+  let fab, fabColor;
+  if(compliance.score < 100 || result.composite < 60){ fab = 'BLOCKED'; fabColor = 'var(--high-fg)'; }
+  else if(result.composite < 85){ fab = 'CAUTION'; fabColor = 'var(--med-fg)'; }
+  else { fab = 'CLEAR'; fabColor = 'var(--pass-fg)'; }
+
+  document.getElementById('dashStrip').innerHTML = `
+    <div class="dash-stat"><div class="dash-stat-label">Health score</div><div class="dash-stat-value" style="color:${colorFor(result.composite)};">${result.composite}</div></div>
+    <div class="dash-stat"><div class="dash-stat-label">Risk level</div><div class="dash-stat-value" style="color:${riskColor};">${risk}</div></div>
+    <div class="dash-stat"><div class="dash-stat-label">Fabrication</div><div class="dash-stat-value" style="color:${fabColor};">${fab}</div></div>
+  `;
+}
+
+function renderAssumptions(result){
+  const v = result.v;
+  const rows = [
+    {ok:true,  text:`Motor current draw taken directly from what you entered (${v.motors} × ${v.currentPerMotor}A) — not measured or estimated by a model.`},
+    {ok:true,  text:`Weight calculated from the chassis and payload figures you entered, not from a parts database.`},
+    {ok:true,  text:`Competition limits come from the selected profile (editable above) — verify against your season's actual rulebook before fabrication.`},
+    {ok:false, text:`Thermal performance, peak-load spikes, and real-world drivetrain torque are not modeled here — they require physical testing, not a spreadsheet.`}
+  ];
+  document.getElementById('assumptions').innerHTML = rows.map(r =>
+    `<div class="assumption-row ${r.ok?'ok':'warn'}"><span class="mark">${r.ok?'✓':'⚠'}</span><span>${r.text}</span></div>`
+  ).join('');
+}
+
+// Calls our own /api/review endpoint (Vercel Serverless Function) — the real
+// Gemini API key never reaches the browser. This layers AI reasoning on top
+// of the deterministic findings, which are already fully rendered above and
+// never depend on this call succeeding. Loading text cycles through real
+// phases while the one real request is in flight; it's paced narration
+// around a single request/response, not per-agent streaming.
+const aiLoadingPhrases = ['Initializing engineering review…','Electrical analysis…','Mechanical analysis…','Generating final review…'];
+async function fetchAiBoard(result){
+  const requestId = (fetchAiBoard._id = (fetchAiBoard._id || 0) + 1);
+  const statusEl = document.getElementById('aiBoardStatus');
+  const agentsEl = document.getElementById('aiBoardAgents');
+  const summaryEl = document.getElementById('aiBoardSummary');
+  const findingsEl = document.getElementById('aiBoardFindings');
+  agentsEl.innerHTML = ''; summaryEl.innerHTML = ''; findingsEl.innerHTML = '';
+  statusEl.className = 'ai-board-status';
+
+  let phraseIdx = 0;
+  statusEl.textContent = aiLoadingPhrases[0];
+  const phraseTimer = setInterval(() => {
+    phraseIdx = Math.min(phraseIdx + 1, aiLoadingPhrases.length - 1);
+    if(requestId === fetchAiBoard._id) statusEl.textContent = aiLoadingPhrases[phraseIdx];
+  }, 500);
+
+  try {
+    if (window.location.protocol === 'file:') {
+      throw new Error("LocalFileMode");
+    }
+
+    const resp = await fetch('/api/review', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        composite: result.composite,
+        findings: result.results.map(r => ({category:r.category, title:r.title, evidence:r.evidence, score:r.score}))
+      })
+    });
+    
+    clearInterval(phraseTimer);
+    if(requestId !== fetchAiBoard._id) return;
+
+    if(!resp.ok) throw new Error("ApiUnavailable");
+    const data = await resp.json();
+    
+    statusEl.textContent = '';
+    renderAiBoard(data, agentsEl, summaryEl, findingsEl);
+
+  } catch(e) {
+    clearInterval(phraseTimer);
+    if(requestId !== fetchAiBoard._id) return;
+
+    // MOCK FALLBACK DATA
+    const mockData = {
+      summary: "Local logic review active. System is evaluating design based on deterministic rules. Connect to Vercel for live AI multi-agent reasoning.",
+      agents: [
+        { name: "Mechanical Reviewer", status: "complete", analysis: "Design follows established weight heuristics.", recommendations: ["Check structural rigidity."] },
+        { name: "Electrical Reviewer", status: "complete", analysis: "Amperage limits detected.", recommendations: ["Verify battery peak ratings."] },
+        { name: "Compliance Lead", status: "complete", analysis: "Competition ruleset comparison active.", recommendations: ["Maintain class limit."] }
+      ],
+      findings: []
+    };
+    
+    statusEl.textContent = (e.message === "LocalFileMode") ? "Local Offline Mode (Rule Engine Active)" : "AI Unavailable (Rule Engine Active)";
+    renderAiBoard(mockData, agentsEl, summaryEl, findingsEl);
+  }
+}
+
+function showAiBoardUnavailable(statusEl){
+  statusEl.className = 'ai-board-status error';
+  statusEl.textContent = 'AI analysis unavailable. Showing deterministic engineering review.';
+}
+
+function renderAiBoard(data, agentsEl, summaryEl, findingsEl){
+  agentsEl.innerHTML = (data.agents || []).map(a => `
+    <div class="ai-agent-card">
+      <div class="ai-agent-name">${a.name || 'Reviewer'} <span class="ai-agent-status">${(a.status||'complete').toUpperCase()}</span></div>
+      <div class="ai-agent-analysis">${a.analysis || ''}</div>
+      ${(a.recommendations||[]).map(r => `<div class="ai-agent-reco">• ${r}</div>`).join('')}
+    </div>`).join('');
+
+  summaryEl.innerHTML = data.summary ? `<b>Summary:</b> ${data.summary}` : '';
+
+  findingsEl.innerHTML = (data.findings || []).map(f => `
+    <div class="ai-finding">
+      <div class="ai-finding-head">
+        <span class="ai-finding-title">${f.problem || f.category || 'Finding'}</span>
+        <span class="pill ${severityToPillCls(f.severity)}">${(f.severity||'').toUpperCase()}</span>
+      </div>
+      <div class="finding-evidence">${f.evidence || ''}</div>
+      ${f.impact ? `<div class="finding-why"><span class="finding-why-label">Impact</span> ${f.impact}</div>` : ''}
+      ${f.recommendation ? `<div class="finding-reco"><span class="finding-reco-label">Recommended action</span> ${f.recommendation}</div>` : ''}
+    </div>`).join('');
+}
+
+function severityToPillCls(sev){
+  const s = (sev||'').toLowerCase();
+  if(s === 'critical' || s === 'high') return 'high';
+  if(s === 'medium') return 'med';
+  return 'pass';
+}
+
+// ============================================================
+// EVENT HANDLERS — user interactions: toggles, tab switching,
+// scenario/profile loading, reading form inputs, and kicking off
+// a review run. Everything here is wired up via onclick/onchange
+// attributes in the HTML above.
+// ============================================================
+function toggleHowItWorks(){
+  const el = document.getElementById('howItWorks');
+  const btn = document.getElementById('howBtn');
+  const open = el.classList.toggle('open');
+  btn.textContent = open ? 'Hide how it works' : 'How it works';
+}
+
+function toggleTrace(code){
+  const el = document.getElementById('trace-'+code);
+  const btn = document.getElementById('trace-btn-'+code);
+  const open = el.classList.toggle('open');
+  btn.textContent = open ? 'Hide evidence trace' : 'Show evidence trace';
+}
+
+function loadDemoScenario(key){
+  const s = demoScenarios[key];
+  document.getElementById('projectType').value = s.projectType;
+  for(const field in fieldMeta){
+    const el = document.getElementById(field);
+    if(el) el.value = s[field];
+  }
+  document.getElementById('profileChip').textContent = profiles[s.projectType].chip;
+  document.querySelectorAll('#demoButtons .whatif-btn').forEach(b => b.classList.toggle('active', b.dataset.key===key));
+  runReview();
+}
+
+function renderDemoButtons(){
+  document.getElementById('demoButtons').innerHTML = Object.entries(demoScenarios).map(([key,s]) =>
+    `<button class="whatif-btn" data-key="${key}" onclick="loadDemoScenario('${key}')">${s.label}</button>`
+  ).join('');
+}
+
+function readInputs(){
+  const v = {};
+  for(const key in fieldMeta) v[key] = parseFloat(document.getElementById(key).value) || 0;
+  return v;
+}
+// The review itself is computed instantly (it's arithmetic, not a model call) —
+// this sequence is purely a paced reveal so the result doesn't just snap into
+// place. Nothing here is staged or fake; the real result is already computed
+// before the first step even shows, it's just displayed a beat later.
+const loadingSteps = ['Initializing engineering review…','Electrical analysis complete','Mechanical analysis complete','Compliance and optimization review complete'];
+const boardAgents = ['Mechanical Review','Electrical Review','Budget Review','Compliance Review'];
+function runReview(){
+  const result = computeReview(readInputs());
+  const el = document.getElementById('findings');
+  el.innerHTML = `<div class="loading-seq">${loadingSteps.map((s,i) => `<div class="loading-step" id="loadstep-${i}"><span class="loading-mark">◌</span> ${s}</div>`).join('')}</div>`;
+  document.getElementById('engBoard').innerHTML = boardAgents.map((a,i) => `<div class="eng-board-row" id="boardrow-${i}"><span class="loading-mark">◌</span> ${a}</div>`).join('');
+  loadingSteps.forEach((s,i) => {
+    setTimeout(() => {
+      const stepEl = document.getElementById(`loadstep-${i}`);
+      if(stepEl) stepEl.innerHTML = `<span class="loading-mark done">✓</span> ${s}`;
+      const boardEl = document.getElementById(`boardrow-${i}`);
+      if(boardEl) boardEl.innerHTML = `<span class="loading-mark done">✓</span> ${boardAgents[i]}`;
+    }, i*140);
+  });
+  setTimeout(() => renderReview(result), loadingSteps.length*140 + 120);
+}
+
+function applyProfile(type){
+  const p = profiles[type];
+  document.getElementById('weightLimit').value = p.weightLimit;
+  document.getElementById('classLimit').value = p.classLimit;
+  document.getElementById('budgetLimit').value = p.budgetLimit;
+  document.getElementById('profileChip').textContent = p.chip;
+  runReview();
+}
+
+function loadScenario(name){
+  const s = scenarios[name];
+  for(const key in s){
+    const el = document.getElementById(key);
+    if(el) el.value = s[key];
+  }
+  document.getElementById('profileChip').textContent = profiles[s.projectType].chip;
+  runReview();
+}
+
+// renderCompare and renderTimeline are rendering functions (not handlers) —
+// they're kept here, next to showTab, because showTab is what calls them.
+function renderCompare(){
+  const a = computeReview(scenarios.draft);
+  const b = computeReview(scenarios.revised);
+
+  document.getElementById('cmpScoreA').textContent = a.composite;
+  document.getElementById('cmpScoreA').style.color = colorFor(a.composite);
+  document.getElementById('cmpScoreB').textContent = b.composite;
+  document.getElementById('cmpScoreB').style.color = colorFor(b.composite);
+
+  const miniGauge = data => data.map(g => `
+    <div class="compare-mini-row">
+      <div class="lbl">${g.label}</div>
+      <div class="compare-mini-track"><div class="compare-mini-fill" style="width:${g.score}%;background:${colorFor(g.score)};"></div></div>
+    </div>`).join('');
+  document.getElementById('cmpGaugeA').innerHTML = miniGauge(a.gaugeData);
+  document.getElementById('cmpGaugeB').innerHTML = miniGauge(b.gaugeData);
+
+  const delta = b.composite - a.composite;
+  document.getElementById('compareHeadline').textContent =
+    `Fixing the findings below took the readiness score from ${a.composite} to ${b.composite} — a ${delta >= 0 ? '+' : ''}${delta} point swing, before a single part was cut.`;
+
+  const diffRows = Object.keys(fieldMeta).filter(k => scenarios.draft[k] !== scenarios.revised[k]);
+  document.getElementById('diffList').innerHTML = diffRows.map(k => {
+    const m = fieldMeta[k];
+    const from = m.prefix ? `${m.unit}${scenarios.draft[k]}` : `${scenarios.draft[k]}${m.unit}`;
+    const to = m.prefix ? `${m.unit}${scenarios.revised[k]}` : `${scenarios.revised[k]}${m.unit}`;
+    return `<div class="diff-row"><div class="diff-field">${m.label}</div>
+      <div class="diff-values"><span class="from">${from}</span> → <span class="to">${to}</span></div></div>`;
+  }).join('');
+
+  renderTimeline(a, b, diffRows);
+}
+
+function renderTimeline(a, b, diffRows){
+  const findingsAtStart = a.results.filter(r => r.score < 90).map(r => r.title);
+  const steps = diffRows.map(k => {
+    const m = fieldMeta[k];
+    const from = m.prefix ? `${m.unit}${scenarios.draft[k]}` : `${scenarios.draft[k]}${m.unit}`;
+    const to = m.prefix ? `${m.unit}${scenarios.revised[k]}` : `${scenarios.revised[k]}${m.unit}`;
+    return `<div class="timeline-step">${m.label} changed: ${from} → ${to}</div>`;
+  }).join('');
+  document.getElementById('timeline').innerHTML = `
+    <div class="timeline-node">v1 — Draft build (score ${a.composite})${findingsAtStart.length ? ': ' + findingsAtStart.join(', ') : ''}</div>
+    <div class="timeline-arrow">↓</div>
+    ${steps}
+    <div class="timeline-arrow">↓</div>
+    <div class="timeline-node">v2 — Revised build (score ${b.composite})${b.composite >= 85 ? ' — fabrication candidate' : ''}</div>
+  `;
+}
+
+function showTab(name){
+  document.getElementById('tab-draft').classList.toggle('active', name==='draft');
+  document.getElementById('tab-revised').classList.toggle('active', name==='revised');
+  document.getElementById('tab-compare').classList.toggle('active', name==='compare');
+
+  if(name === 'compare'){
+    document.getElementById('reviewView').style.display = 'none';
+    document.getElementById('compareView').style.display = 'block';
+    renderCompare();
+  } else {
+    document.getElementById('compareView').style.display = 'none';
+    document.getElementById('reviewView').style.display = 'block';
+    loadScenario(name);
+  }
+}
+
+function startApp(){
+  document.getElementById('landing').style.display = 'none';
+  document.getElementById('shell').style.display = 'block';
+}
+
+// ============================================================
+// INIT — runs once on page load. The app renders behind a hidden
+// landing screen; startApp() (in the section above) reveals it.
+// ============================================================
+renderDemoButtons();
+showTab('draft');
+</script>
+</body>
+</html>
